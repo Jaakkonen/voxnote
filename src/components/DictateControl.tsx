@@ -18,8 +18,11 @@ export interface DictateControlProps {
   autoTranscribe?: AutoTranscribeState | null
   /** The anchored passage, offered to the provider as a vocabulary hint. */
   quote: string | null
-  /** Receives the raw transcript of a new take; never an empty one. */
-  onTranscript: (transcript: Transcript) => void
+  /**
+   * Receives the raw transcript of a new take, never an empty one, and the
+   * take itself (its replay URL is revoked right after: keep the blob).
+   */
+  onTranscript: (transcript: Transcript, take: Recording) => void
   /** True while a take is being recorded or transcribed. */
   onBusyChange?: (busy: boolean) => void
   /** Accessible name of the start button. */
@@ -32,9 +35,9 @@ export interface DictateControlProps {
  * Dictation for an existing text box: record a take, stop, and its raw
  * transcript is handed to the caller. Stop opens the same consent dialog as
  * Transcribe… (or sends at once under the document's standing consent), so
- * nothing leaves the device without the disclosure. The take itself is only
- * input: it is dropped once its text arrives. A cancelled or failed
- * transcription keeps the take, to send again or discard.
+ * nothing leaves the device without the disclosure. The take goes to the
+ * caller with its transcript, which decides what to keep. A cancelled or
+ * failed transcription keeps the take here, to send again or discard.
  */
 export function DictateControl({
   recorder,
@@ -84,7 +87,7 @@ export function DictateControl({
           'The transcript came back empty; the text was left as it was',
         )
       }
-      onTranscript(transcript)
+      onTranscript(transcript, take)
       recorder.discard()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err))

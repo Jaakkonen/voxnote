@@ -593,6 +593,7 @@ describe('AnnotationList', () => {
           {...noop}
           onAsk={onAsk}
           transcribe={transcribe}
+          onReplaceRecording={async () => {}}
         />,
       )
       const followUp = screen.getByRole('textbox', {

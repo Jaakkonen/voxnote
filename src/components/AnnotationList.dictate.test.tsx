@@ -6,6 +6,7 @@ import {
   type TextAnchor,
   type Transcript,
 } from '../core/annotations'
+import type { Retake } from '../hooks/useAnnotations'
 import type { VoiceRecorder } from '../hooks/useVoiceRecorder'
 import { AnnotationList } from './AnnotationList'
 import type { TranscribeFn } from './TranscribeDialog'
@@ -79,13 +80,14 @@ function voiceComment() {
 }
 
 describe('AnnotationList: dictating an edit', () => {
-  it('replaces the text with a new take and saves it', async () => {
+  it('saves a new take as the recording, with its raw transcript', async () => {
     fake.recorder = recorderWith({ status: 'recorded', recording: take })
     const c = voiceComment()
     const transcribe = vi.fn<TranscribeFn>(async () => newTake)
-    const onUpdateBody = vi.fn<(n: Note, body: string) => Promise<void>>(
-      async () => {},
-    )
+    const onUpdateBody = vi.fn<(n: Note, body: string) => Promise<void>>()
+    const onReplaceRecording = vi.fn<
+      (n: Note, retake: Retake) => Promise<void>
+    >(async () => {})
     render(
       <AnnotationList
         annotations={[c]}
@@ -93,6 +95,7 @@ describe('AnnotationList: dictating an edit', () => {
         {...noop}
         onUpdateBody={onUpdateBody}
         transcribe={transcribe}
+        onReplaceRecording={onReplaceRecording}
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -109,20 +112,62 @@ describe('AnnotationList: dictating an edit', () => {
       'Cite the original bound here',
     )
     expect(screen.getByRole('status').textContent).toMatch(
-      /The saved recording stays attached/,
+      /Save replaces the saved recording and its transcript/,
     )
-    // The stored raw transcript is still shown, untouched.
-    expect(
-      screen.getByText('Raw transcript (openai/gpt-4o-transcribe)'),
-    ).toBeTruthy()
 
+    // An edit of the dictated text keeps the take's raw transcript as is.
+    fireEvent.change(screen.getByLabelText('Edit comment'), {
+      target: { value: 'Cite the original bound here.' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await vi.waitFor(() =>
-      expect(onUpdateBody).toHaveBeenCalledWith(
-        c,
-        'Cite the original bound here',
-      ),
+      expect(onReplaceRecording).toHaveBeenCalledWith(c, {
+        voice: {
+          mimeType: 'audio/webm',
+          durationMs: 3_000,
+          recordedAt: '2026-11-29T17:00:00.000Z',
+          transcript: newTake,
+        },
+        audio: take.blob,
+        body: 'Cite the original bound here.',
+      }),
     )
+    expect(onUpdateBody).not.toHaveBeenCalled()
+    await vi.waitFor(() =>
+      expect(screen.queryByLabelText('Edit comment')).toBeNull(),
+    )
+  })
+
+  it('saves a typed edit as before when nothing was dictated', async () => {
+    fake.recorder = recorderWith({ status: 'idle' })
+    const c = voiceComment()
+    const onUpdateBody = vi.fn<(n: Note, body: string) => Promise<void>>(
+      async () => {},
+    )
+    const onReplaceRecording =
+      vi.fn<(n: Note, retake: Retake) => Promise<void>>()
+    render(
+      <AnnotationList
+        annotations={[c]}
+        selectedId={null}
+        {...noop}
+        onUpdateBody={onUpdateBody}
+        transcribe={vi.fn<TranscribeFn>()}
+        onReplaceRecording={onReplaceRecording}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(
+      screen.getByRole('button', { name: 'Dictate the comment' }),
+    ).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Edit comment'), {
+      target: { value: 'typed' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() =>
+      expect(onUpdateBody).toHaveBeenCalledWith(c, 'typed'),
+    )
+    expect(onReplaceRecording).not.toHaveBeenCalled()
   })
 
   it('holds Save and Cancel while a take is being recorded', () => {
@@ -134,6 +179,7 @@ describe('AnnotationList: dictating an edit', () => {
         {...noop}
         onUpdateBody={async () => {}}
         transcribe={vi.fn<TranscribeFn>()}
+        onReplaceRecording={async () => {}}
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
