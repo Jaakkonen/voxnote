@@ -983,6 +983,8 @@ function App() {
             onAsk={askStored}
             onDeleteAnswer={deleteAnswer}
             arrivals={arrivals}
+            transcribe={transcription.request}
+            autoTranscribe={transcription.auto}
           />
         )}
       </div>
