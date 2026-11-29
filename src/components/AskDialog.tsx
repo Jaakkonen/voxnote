@@ -12,9 +12,11 @@ import {
   type AnswerLength,
   type AskRequest,
 } from '../core/ask'
+import { appendDictation } from '../core/dictation'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import type { AskInput, AskOutcome } from '../hooks/useAsk'
 import type { TextModelProvider } from '../providers/llm'
+import { VoiceDictation } from './VoiceDictation'
 import './Dialog.css'
 
 interface AskDialogProps {
@@ -37,9 +39,9 @@ interface AskDialogProps {
  * Two steps. Consent: nothing leaves the device until "Send" is tapped, and
  * the text above it says what is sent, where, to which model, and with which
  * prompt. Answer: shown with who wrote it; only Keep stores it beside the
- * comment, and the comment's text never changes. A follow-up typed under
- * the answer keeps it and opens the next question of the thread, which goes
- * through this same consent step.
+ * comment, and the comment's text never changes. A follow-up typed or
+ * dictated under the answer keeps it and opens the next question of the
+ * thread, which goes through this same consent step.
  */
 export function AskDialog({
   input,
@@ -57,6 +59,7 @@ export function AskDialog({
   const [error, setError] = useState<string | null>(null)
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [followUp, setFollowUp] = useState('')
+  const [dictating, setDictating] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef, onCancel)
 
@@ -136,10 +139,18 @@ export function AskDialog({
               rows={2}
               value={followUp}
               maxLength={MAX_QUESTION_CHARS}
-              placeholder="Still unclear? Ask the next question here."
+              placeholder="Still unclear? Type or dictate the next question."
               onChange={(e) => setFollowUp(e.target.value)}
             />
           </label>
+          <VoiceDictation
+            quote={input.quote}
+            label="Dictate a follow-up question"
+            onText={(text) =>
+              setFollowUp((prev) => appendDictation(prev, text))
+            }
+            onBusyChange={setDictating}
+          />
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>
               Discard
@@ -148,6 +159,8 @@ export function AskDialog({
               <button
                 type="button"
                 className="is-primary"
+                // Not while dictating: the follow-up on its way would be lost.
+                disabled={dictating}
                 onClick={() => onKeep({ answer, followUp: null })}
               >
                 Keep
@@ -158,6 +171,7 @@ export function AskDialog({
               <button
                 type="button"
                 className="is-primary"
+                disabled={dictating}
                 onClick={() => onKeep({ answer, followUp: next })}
               >
                 Keep and ask…

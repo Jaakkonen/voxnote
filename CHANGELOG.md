@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Dictate follow-up questions.** In an Ask thread, the follow-up box under
+  an answer (in the Ask dialog and in the sidebar thread) now has a
+  **🎤 Dictate** button, so a conversation started by voice can go on by
+  voice. Stop sends the recording through the same transcription consent
+  step as a comment (or at once, when auto-transcribe is on for the
+  document), and the raw transcript goes into the box, after anything
+  already typed, to read or edit before **Ask…** or **Keep and ask…**. The
+  follow-up's recording stays in memory and is dropped once its text
+  arrives; only the question text is kept with the answer. Ask and Keep
+  wait while a dictation is recording or transcribing. When the consent
+  dialog opens over the Ask dialog, Escape now closes only the dialog on
+  top. Verified with component tests and a stand-in recorder; not yet tried
+  on an iPad.
 - **Claude models follow Anthropic's releases.** The Polish model menu for
   Anthropic now offers the newest model of each Claude family your key can
   use, as Anthropic lists them: under **AI keys**, **Update model list**

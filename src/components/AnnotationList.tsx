@@ -12,8 +12,10 @@ import {
 } from '../core/annotations'
 import { ANSWER_LENGTH_LABELS, answerLabel } from '../core/ask'
 import { cleanUpLabel } from '../core/cleanUp'
+import { appendDictation } from '../core/dictation'
 import { HIGHLIGHT_PALETTE, type HighlightColor } from '../core/palette'
 import { ColorDots } from './ColorDots'
+import { VoiceDictation } from './VoiceDictation'
 import { formatDuration } from '../core/recording'
 import {
   EMPTY_FILTER,
@@ -732,10 +734,11 @@ function AnswerList({
   const [deleting, setDeleting] = useState<string | null>(null)
   const [followUp, setFollowUp] = useState('')
   const [asking, setAsking] = useState(false)
+  const [dictating, setDictating] = useState(false)
 
   async function ask() {
     const question = followUp.trim()
-    if (!onFollowUp || question === '') return
+    if (!onFollowUp || question === '' || dictating) return
     setAsking(true)
     setError(null)
     try {
@@ -809,7 +812,7 @@ function AnswerList({
             aria-label="Follow-up question"
             rows={2}
             value={followUp}
-            placeholder="Still unclear? Ask a follow-up."
+            placeholder="Still unclear? Type or dictate a follow-up."
             disabled={asking}
             onChange={(e) => setFollowUp(e.target.value)}
             onKeyDown={(e) => {
@@ -818,12 +821,21 @@ function AnswerList({
           />
           <button
             type="button"
-            disabled={asking || followUp.trim() === ''}
+            disabled={asking || dictating || followUp.trim() === ''}
             onClick={() => void ask()}
           >
             {asking ? 'Asking…' : 'Ask…'}
           </button>
         </div>
+      )}
+      {onFollowUp && (
+        <VoiceDictation
+          quote={quoteOf(comment.anchor)}
+          label="Dictate a follow-up question"
+          disabled={asking}
+          onText={(text) => setFollowUp((prev) => appendDictation(prev, text))}
+          onBusyChange={setDictating}
+        />
       )}
     </details>
   )
