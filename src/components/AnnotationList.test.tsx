@@ -606,9 +606,9 @@ describe('AnnotationList', () => {
         )
       })
       // Ask waits while the dictation is under way.
-      const askButton = followUp.parentElement!.querySelector(
-        'button',
-      ) as HTMLButtonElement
+      const askButton = screen.getByRole('button', {
+        name: 'Ask…',
+      }) as HTMLButtonElement
       expect(askButton.disabled).toBe(true)
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: '■ Stop' }))

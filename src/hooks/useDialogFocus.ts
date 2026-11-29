@@ -53,7 +53,10 @@ export function useDialogFocus(
       if (event.shiftKey && (active === first || !dialog.contains(active))) {
         event.preventDefault()
         last.focus()
-      } else if (!event.shiftKey && active === last) {
+      } else if (
+        !event.shiftKey &&
+        (active === last || !dialog.contains(active))
+      ) {
         event.preventDefault()
         first.focus()
       }
@@ -63,7 +66,14 @@ export function useDialogFocus(
       document.removeEventListener('keydown', onKeyDown)
       const index = openDialogs.lastIndexOf(dialog)
       if (index !== -1) openDialogs.splice(index, 1)
-      previous?.focus()
+      // The control that opened this dialog may be gone (a Stop button that
+      // became Dictate): then focus goes to the dialog now on top, if any.
+      if (previous?.isConnected) {
+        previous.focus()
+      } else {
+        const below = openDialogs[openDialogs.length - 1]
+        below?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+      }
     }
   }, [ref])
 }

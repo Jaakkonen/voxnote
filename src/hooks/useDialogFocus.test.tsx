@@ -43,4 +43,31 @@ describe('useDialogFocus', () => {
     )
     expect(document.activeElement).toBe(getByText('Consent button'))
   })
+  it('keeps Tab inside the dialog when focus fell outside it', () => {
+    const { getByText } = render(<Dialog name="Ask" onEscape={() => {}} />)
+    ;(document.activeElement as HTMLElement).blur()
+    expect(document.activeElement).toBe(document.body)
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(document.activeElement).toBe(getByText('Ask button'))
+  })
+
+  it('returns focus to the dialog below when the opener is gone', () => {
+    function Stack({ consent }: { consent: boolean }) {
+      return (
+        <>
+          <Dialog name="Ask" onEscape={() => {}} />
+          {consent && <Dialog name="Consent" onEscape={() => {}} />}
+        </>
+      )
+    }
+    // The opener: a button that is removed while the consent dialog is up.
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    const { rerender, getByText } = render(<Stack consent={false} />)
+    opener.focus()
+    rerender(<Stack consent />)
+    opener.remove()
+    rerender(<Stack consent={false} />)
+    expect(document.activeElement).toBe(getByText('Ask button'))
+  })
 })

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { Answer } from '../core/annotations'
+import type { Answer, Transcript } from '../core/annotations'
 import type { AnswerLength, AskRequest } from '../core/ask'
 import type { AskInput } from '../hooks/useAsk'
 import type { TextModelProvider } from '../providers/llm'
@@ -183,11 +183,13 @@ describe('AskDialog', () => {
     })
   })
   it('takes a dictated follow-up and asks it on Keep', async () => {
-    const transcribe = vi.fn<TranscribeFn>(async () => ({
-      raw: 'Why does it lose superposition?',
-      provider: 'fake/stt-1',
-      transcribedAt: '2026-11-29T17:00:05.000Z',
-    }))
+    let deliver: (t: Transcript) => void = () => {}
+    const transcribe = vi.fn<TranscribeFn>(
+      () =>
+        new Promise((resolve) => {
+          deliver = resolve
+        }),
+    )
     const onKeep = vi.fn()
     render(
       <AskDialog
@@ -218,6 +220,18 @@ describe('AskDialog', () => {
       fireEvent.click(screen.getByRole('button', { name: '■ Stop' }))
     })
     expect(transcribe.mock.calls[0][0].quote).toBe(input.quote)
+    // And while transcribing.
+    expect(screen.getByRole('button', { name: 'Keep' })).toHaveProperty(
+      'disabled',
+      true,
+    )
+    await act(async () =>
+      deliver({
+        raw: 'Why does it lose superposition?',
+        provider: 'fake/stt-1',
+        transcribedAt: '2026-11-29T17:00:05.000Z',
+      }),
+    )
     expect(
       screen.getByRole('textbox', { name: 'Follow-up question (optional)' }),
     ).toHaveProperty('value', 'Why does it lose superposition?')
