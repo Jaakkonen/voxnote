@@ -82,7 +82,7 @@ describe('DictateControl', () => {
       },
       expect.objectContaining({ automatic: false }),
     )
-    expect(onTranscript).toHaveBeenCalledWith(transcript)
+    expect(onTranscript).toHaveBeenCalledWith(transcript, take)
     // The take was only input: it is dropped once its text arrived.
     expect(recorder.discard).toHaveBeenCalledOnce()
   })
@@ -133,7 +133,7 @@ describe('DictateControl', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Transcribe…' }))
     })
-    expect(onTranscript).toHaveBeenCalledWith(transcript)
+    expect(onTranscript).toHaveBeenCalledWith(transcript, take)
   })
 
   it('shows a failed or empty transcription and leaves the text alone', async () => {

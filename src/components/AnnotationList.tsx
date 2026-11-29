@@ -16,7 +16,9 @@ import { cleanUpLabel } from '../core/cleanUp'
 import { HIGHLIGHT_PALETTE, type HighlightColor } from '../core/palette'
 import { ColorDots } from './ColorDots'
 import { Dictate } from './DictateControl'
+import type { Retake } from '../hooks/useAnnotations'
 import type { AutoTranscribeState } from '../hooks/useTranscription'
+import type { Recording } from '../hooks/useVoiceRecorder'
 import type { TranscribeFn } from './TranscribeDialog'
 import { formatDuration } from '../core/recording'
 import {
@@ -61,17 +63,24 @@ interface AnnotationListProps {
   arrivals?: Readonly<Record<string, TranscriptArrival>>
   /**
    * Offers dictation in the edit box: the consent-gated transcription the
-   * composer uses. Absent or null, the editor is typed only.
+   * composer uses. Without it, or without onReplaceRecording, the editor is
+   * typed only.
    */
   transcribe?: TranscribeFn | null
   /** The document's standing consent to transcribe on Stop. */
   autoTranscribe?: AutoTranscribeState | null
+  /**
+   * Saves a take dictated in the edit box as the note's recording, with its
+   * raw transcript and the edited text; rejecting keeps the editor open.
+   */
+  onReplaceRecording?: (note: Note, take: Retake) => Promise<void>
 }
 
 /** Dictation offered while editing a note's text. */
 interface Dictation {
   transcribe: TranscribeFn
   autoTranscribe: AutoTranscribeState | null
+  onReplaceRecording: (note: Note, take: Retake) => Promise<void>
 }
 
 /** A transcript requested on Stop for a note saved before it returned. */
@@ -104,12 +113,18 @@ export function AnnotationList({
   arrivals,
   transcribe,
   autoTranscribe,
+  onReplaceRecording,
 }: AnnotationListProps) {
   const [groupBy, setGroupBy] = useState<GroupBy>('kind')
   const [filter, setFilter] = useState<ReviewFilter>(EMPTY_FILTER)
-  const dictation: Dictation | null = transcribe
-    ? { transcribe, autoTranscribe: autoTranscribe ?? null }
-    : null
+  const dictation: Dictation | null =
+    transcribe && onReplaceRecording
+      ? {
+          transcribe,
+          autoTranscribe: autoTranscribe ?? null,
+          onReplaceRecording,
+        }
+      : null
 
   if (annotations.length === 0) {
     return (
@@ -658,8 +673,12 @@ function NoteItem({
         <BodyEditor
           comment={c}
           dictation={dictation}
-          onSave={async (body) => {
-            await onUpdateBody(c, body)
+          onSave={async (body, take) => {
+            if (take && dictation) {
+              await dictation.onReplaceRecording(c, { ...take, body })
+            } else {
+              await onUpdateBody(c, body)
+            }
             setEditing(false)
           }}
           onCancel={() => setEditing(false)}
@@ -866,7 +885,8 @@ function BodyEditor({
 }: {
   comment: Note
   dictation: Dictation | null
-  onSave: (body: string) => Promise<void>
+  /** With a dictated take, the take becomes the note's recording. */
+  onSave: (body: string, take?: Omit<Retake, 'body'>) => Promise<void>
   onCancel: () => void
 }) {
   const [body, setBody] = useState(comment.body)
@@ -874,22 +894,39 @@ function BodyEditor({
   const [error, setError] = useState<string | null>(null)
   // A take being recorded or transcribed: saving now would race it.
   const [dictating, setDictating] = useState(false)
-  // The take whose text replaced the box, shown so the swap is visible.
-  const [dictated, setDictated] = useState<Transcript | null>(null)
+  // The take whose text replaced the box; Save stores it with its raw
+  // transcript as the note's recording.
+  const [dictated, setDictated] = useState<{
+    transcript: Transcript
+    take: Recording
+  } | null>(null)
   const unchanged =
     comment.kind === 'suggestion' && body.trim() === comment.original.trim()
   const canSave =
     !saving &&
     !dictating &&
     !unchanged &&
-    (body.trim() !== '' || comment.voice !== undefined)
+    (body.trim() !== '' || comment.voice !== undefined || dictated !== null)
 
   async function save() {
     if (!canSave) return
     setSaving(true)
     setError(null)
     try {
-      await onSave(body)
+      if (dictated) {
+        const { take, transcript } = dictated
+        await onSave(body, {
+          voice: {
+            mimeType: take.mimeType,
+            durationMs: Math.round(take.durationMs),
+            recordedAt: take.recordedAt,
+            transcript,
+          },
+          audio: take.blob,
+        })
+      } else {
+        await onSave(body)
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err))
       setSaving(false)
@@ -922,17 +959,20 @@ function BodyEditor({
           autoTranscribe={dictation.autoTranscribe}
           quote={quoteOf(comment.anchor)}
           onBusyChange={setDictating}
-          onTranscript={(transcript) => {
+          onTranscript={(transcript, take) => {
             setBody(transcript.raw)
-            setDictated(transcript)
+            setDictated({ transcript, take })
           }}
         />
       )}
       {dictated && (
         <p className="annotation-list-note" role="status">
-          The text above is your new take, transcribed by {dictated.provider}.
-          Save keeps it; Cancel leaves the {labelFor(comment)} as it was.
-          {comment.voice && ' The saved recording stays attached.'}
+          The text above is your new take, transcribed by{' '}
+          {dictated.transcript.provider}.{' '}
+          {comment.voice
+            ? 'Save replaces the saved recording and its transcript with it.'
+            : `Save attaches it as the ${labelFor(comment)}’s recording.`}{' '}
+          Cancel keeps the {labelFor(comment)} as it was.
         </p>
       )}
       {comment.voice?.transcript && (
