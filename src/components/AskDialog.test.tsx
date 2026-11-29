@@ -5,7 +5,6 @@ import type { AnswerLength, AskRequest } from '../core/ask'
 import type { AskInput } from '../hooks/useAsk'
 import type { TextModelProvider } from '../providers/llm'
 import { AskDialog } from './AskDialog'
-import { DictationContext } from './dictation'
 import type { TranscribeFn } from './TranscribeDialog'
 
 vi.mock('../hooks/useVoiceRecorder', async () => ({
@@ -191,19 +190,18 @@ describe('AskDialog', () => {
     }))
     const onKeep = vi.fn()
     render(
-      <DictationContext.Provider value={{ transcribe, autoTranscribe: null }}>
-        <AskDialog
-          input={input}
-          provider={provider}
-          model="m1"
-          language=""
-          length="paragraph"
-          onLengthChange={vi.fn()}
-          onConfirm={async () => answer}
-          onKeep={onKeep}
-          onCancel={vi.fn()}
-        />
-      </DictationContext.Provider>,
+      <AskDialog
+        input={input}
+        provider={provider}
+        model="m1"
+        language=""
+        length="paragraph"
+        onLengthChange={vi.fn()}
+        onConfirm={async () => answer}
+        onKeep={onKeep}
+        onCancel={vi.fn()}
+        transcribe={transcribe}
+      />,
     )
     await showAnswer()
     await act(async () => {
@@ -230,7 +228,7 @@ describe('AskDialog', () => {
     })
   })
 
-  it('offers no dictation where transcription is not provided', async () => {
+  it('offers no dictation without a transcriber', async () => {
     renderDialog()
     await showAnswer()
     expect(

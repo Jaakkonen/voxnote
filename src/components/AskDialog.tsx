@@ -16,7 +16,9 @@ import { appendDictation } from '../core/dictation'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import type { AskInput, AskOutcome } from '../hooks/useAsk'
 import type { TextModelProvider } from '../providers/llm'
-import { VoiceDictation } from './VoiceDictation'
+import { Dictate } from './DictateControl'
+import type { TranscribeFn } from './TranscribeDialog'
+import type { AutoTranscribeState } from '../hooks/useTranscription'
 import './Dialog.css'
 
 interface AskDialogProps {
@@ -33,6 +35,10 @@ interface AskDialogProps {
   onKeep: (outcome: AskOutcome) => void
   /** Cancel, Discard, or Escape; while sending, the caller aborts. */
   onCancel: () => void
+  /** Offers voice for the follow-up box; absent keeps it typed only. */
+  transcribe?: TranscribeFn | null
+  /** The document's standing consent to transcribe on Stop. */
+  autoTranscribe?: AutoTranscribeState | null
 }
 
 /**
@@ -53,6 +59,8 @@ export function AskDialog({
   onConfirm,
   onKeep,
   onCancel,
+  transcribe = null,
+  autoTranscribe = null,
 }: AskDialogProps) {
   const [includeSurrounding, setIncludeSurrounding] = useState(false)
   const [sending, setSending] = useState(false)
@@ -143,14 +151,19 @@ export function AskDialog({
               onChange={(e) => setFollowUp(e.target.value)}
             />
           </label>
-          <VoiceDictation
-            quote={input.quote}
-            label="Dictate a follow-up question"
-            onText={(text) =>
-              setFollowUp((prev) => appendDictation(prev, text))
-            }
-            onBusyChange={setDictating}
-          />
+          {transcribe && (
+            <Dictate
+              label="Dictate a follow-up question"
+              hint="Speak instead of typing: the transcript goes after any text in the box"
+              transcribe={transcribe}
+              autoTranscribe={autoTranscribe}
+              quote={input.quote}
+              onBusyChange={setDictating}
+              onTranscript={(t) =>
+                setFollowUp((prev) => appendDictation(prev, t.raw))
+              }
+            />
+          )}
           <div className="dialog-actions">
             <button type="button" onClick={onCancel}>
               Discard

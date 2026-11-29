@@ -17,7 +17,6 @@ import {
 import { withAnswer } from '../core/ask'
 import type { HighlightColor } from '../core/palette'
 import { AnnotationList } from './AnnotationList'
-import { DictationContext } from './dictation'
 import type { TranscribeFn } from './TranscribeDialog'
 
 vi.mock('../hooks/useVoiceRecorder', async () => ({
@@ -588,14 +587,13 @@ describe('AnnotationList', () => {
         transcribedAt: '2026-11-29T17:00:05.000Z',
       }))
       render(
-        <DictationContext.Provider value={{ transcribe, autoTranscribe: null }}>
-          <AnnotationList
-            annotations={[asked]}
-            selectedId={null}
-            {...noop}
-            onAsk={onAsk}
-          />
-        </DictationContext.Provider>,
+        <AnnotationList
+          annotations={[asked]}
+          selectedId={null}
+          {...noop}
+          onAsk={onAsk}
+          transcribe={transcribe}
+        />,
       )
       const followUp = screen.getByRole('textbox', {
         name: 'Follow-up question',

@@ -27,7 +27,6 @@ import type { Tool } from './components/PdfPage'
 import { ProviderSettings } from './components/ProviderSettings'
 import { RenderDraftDialog } from './components/RenderDraftDialog'
 import { TranscribeDialog } from './components/TranscribeDialog'
-import { DictationContext, type Dictation } from './components/dictation'
 import {
   quoteOf,
   type Anchor,
@@ -224,14 +223,6 @@ function App() {
   })
   const cleanUpFlow = useCleanUp(providers)
   const askFlow = useAsk(providers)
-  // Voice for follow-up questions, through the same consent-gated request.
-  const dictation = useMemo<Dictation>(
-    () => ({
-      transcribe: transcription.request,
-      autoTranscribe: transcription.auto,
-    }),
-    [transcription.request, transcription.auto],
-  )
   // The answer length picked last; kept for the session.
   const [askLength, setAskLength] = useState<AnswerLength>(
     DEFAULT_ANSWER_LENGTH,
@@ -978,23 +969,23 @@ function App() {
           )}
         </ErrorBoundary>
         {listOpen && (
-          <DictationContext.Provider value={dictation}>
-            <AnnotationList
-              annotations={store.annotations}
-              selectedId={selectedId}
-              onSelect={selectAnnotation}
-              onDelete={deleteAnnotation}
-              onUpdateBody={updateBody}
-              onUpdateVisibility={updateVisibility}
-              onUpdateColor={updateColor}
-              onLoadAudio={(c) => store.getAudio(c.id)}
-              onTranscribe={transcribeStored}
-              onCleanUp={cleanUpStored}
-              onAsk={askStored}
-              onDeleteAnswer={deleteAnswer}
-              arrivals={arrivals}
-            />
-          </DictationContext.Provider>
+          <AnnotationList
+            annotations={store.annotations}
+            selectedId={selectedId}
+            onSelect={selectAnnotation}
+            onDelete={deleteAnnotation}
+            onUpdateBody={updateBody}
+            onUpdateVisibility={updateVisibility}
+            onUpdateColor={updateColor}
+            onLoadAudio={(c) => store.getAudio(c.id)}
+            onTranscribe={transcribeStored}
+            onCleanUp={cleanUpStored}
+            onAsk={askStored}
+            onDeleteAnswer={deleteAnswer}
+            arrivals={arrivals}
+            transcribe={transcription.request}
+            autoTranscribe={transcription.auto}
+          />
         )}
       </div>
       {settingsOpen && (
@@ -1024,20 +1015,20 @@ function App() {
         />
       )}
       {askFlow.pending && (
-        <DictationContext.Provider value={dictation}>
-          <AskDialog
-            key={askFlow.pending.id}
-            input={askFlow.pending.input}
-            provider={askFlow.pending.provider}
-            model={askFlow.pending.model}
-            language={providers.settings.language}
-            length={askLength}
-            onLengthChange={setAskLength}
-            onConfirm={askFlow.confirm}
-            onKeep={(a) => askFlow.finish(a, askFlow.pending ?? undefined)}
-            onCancel={() => askFlow.finish(null, askFlow.pending ?? undefined)}
-          />
-        </DictationContext.Provider>
+        <AskDialog
+          key={askFlow.pending.id}
+          input={askFlow.pending.input}
+          provider={askFlow.pending.provider}
+          model={askFlow.pending.model}
+          language={providers.settings.language}
+          length={askLength}
+          onLengthChange={setAskLength}
+          onConfirm={askFlow.confirm}
+          onKeep={(a) => askFlow.finish(a, askFlow.pending ?? undefined)}
+          onCancel={() => askFlow.finish(null, askFlow.pending ?? undefined)}
+          transcribe={transcription.request}
+          autoTranscribe={transcription.auto}
+        />
       )}
       {/* Last: a follow-up dictated in the Ask dialog opens it on top. */}
       {transcription.pending && !transcription.pending.automatic && (
