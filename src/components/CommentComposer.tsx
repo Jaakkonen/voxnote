@@ -321,8 +321,8 @@ export function CommentComposer({
     (canAsk || askOnly) &&
     mode === 'comment' &&
     quote !== null &&
-    canSave &&
-    body.trim() !== ''
+    (canSave || canSaveDictated) &&
+    onScreen.trim() !== ''
 
   async function submit(event: { preventDefault(): void }, ask = false) {
     event.preventDefault()
@@ -330,18 +330,14 @@ export function CommentComposer({
     // recognized included, is what gets saved.
     const text = onScreen
     const savable = canSave || canSaveDictated
+    if (!savable || (ask && !canSaveAndAsk)) return
+    // Stop listening only once the save goes ahead. abort() detaches the
+    // recognizer, so no late phrase arrives twice; the composer's handler
+    // stays registered for a retry after a failed save.
     if (dictating && dictation) {
-      dictation.setOnFinal(null)
       dictation.abort()
       setBody(text)
     }
-    const askable =
-      (canAsk || askOnly) &&
-      mode === 'comment' &&
-      quote !== null &&
-      savable &&
-      text.trim() !== ''
-    if (!savable || (ask && !askable)) return
     setSaving(true)
     setError(null)
     const draft: CommentDraft = { body: voiceOnly ? '' : text }
