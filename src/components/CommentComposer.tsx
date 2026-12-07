@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { CleanUp, Transcript, VoiceNote } from '../core/annotations'
 import { cleanUpForDraft, type CleanUpProposal } from '../core/cleanUp'
 import { formatDuration } from '../core/recording'
+import { appendDictated, DICTATION_LANGUAGES } from '../core/speech'
+import type { DictationControl } from '../hooks/useDictation'
 import type { AutoTranscribeState } from '../hooks/useTranscription'
 import type { Recording, VoiceRecorder } from '../hooks/useVoiceRecorder'
 import type { CleanUpFn } from './CleanUpDialog'
@@ -70,6 +72,10 @@ interface CommentComposerProps {
   onDraftChange?: (snapshot: ComposerSnapshot) => void
   /** Drops the restored draft and closes the composer. */
   onDiscardDraft?: () => void
+  /** Browser-native dictation into the text; null hides it. */
+  dictation?: DictationControl | null
+  /** False keeps the on-screen keyboard down (dictation started at open). */
+  autoFocusText?: boolean
 }
 
 /** A transcription request for one recording, while it runs. */
@@ -118,6 +124,8 @@ export function CommentComposer({
   restored = null,
   onDraftChange,
   onDiscardDraft,
+  dictation = null,
+  autoFocusText = true,
 }: CommentComposerProps) {
   const original = mode === 'suggestion' ? (quote ?? '') : null
   // A suggestion edits the original in place, Google Docs style.
@@ -130,6 +138,27 @@ export function CommentComposer({
   const [cleaningUp, setCleaningUp] = useState(false)
   const [transcribingAutomatic, setTranscribingAutomatic] = useState(false)
   const inFlight = useRef<InFlight | null>(null)
+
+  // Dictated text joins the body as the recognizer commits it, after
+  // whatever is there (typed or dictated earlier).
+  const setOnFinal = dictation?.setOnFinal
+  useEffect(() => {
+    if (!setOnFinal) return
+    setOnFinal((text) =>
+      setBody((prev) =>
+        // A suggestion still showing the original: dictation replaces it.
+        appendDictated(
+          original !== null && prev.trim() === original.trim() ? '' : prev,
+          text,
+        ),
+      ),
+    )
+    return () => setOnFinal(null)
+  }, [setOnFinal, original])
+  const dictating =
+    dictation !== null &&
+    (dictation.state.status === 'listening' ||
+      dictation.state.status === 'starting')
 
   const recording =
     recorder?.state.status === 'recorded' ? recorder.state.recording : null
@@ -277,10 +306,34 @@ export function CommentComposer({
 
   async function submit(event: { preventDefault(): void }, ask = false) {
     event.preventDefault()
-    if (!canSave || (ask && !canSaveAndAsk)) return
+    // Save while dictating: what is on screen, the words still being
+    // recognized included, is what gets saved.
+    let text = body
+    if (dictating && dictation) {
+      text = appendDictated(body, dictation.state.interim)
+      dictation.setOnFinal(null)
+      dictation.abort()
+      setBody(text)
+    }
+    const savable =
+      canSave ||
+      (dictating &&
+        !saving &&
+        !busy &&
+        !transcribing &&
+        !cleaningUp &&
+        text.trim() !== '' &&
+        (original === null || text.trim() !== original.trim()))
+    const askable =
+      (canAsk || askOnly) &&
+      mode === 'comment' &&
+      quote !== null &&
+      savable &&
+      text.trim() !== ''
+    if (!savable || (ask && !askable)) return
     setSaving(true)
     setError(null)
-    const draft: CommentDraft = { body: voiceOnly ? '' : body }
+    const draft: CommentDraft = { body: voiceOnly ? '' : text }
     if (ask) draft.ask = true
     if (recording) {
       draft.voice = {
@@ -340,6 +393,9 @@ export function CommentComposer({
           {quote}
         </blockquote>
       )}
+      {dictation && (
+        <DictationControls dictation={dictation} disabled={saving} />
+      )}
       {recorder && (
         <RecorderControls
           recorder={recorder}
@@ -379,7 +435,7 @@ export function CommentComposer({
         }
         rows={3}
         value={body}
-        autoFocus={!recorder || mode === 'suggestion'}
+        autoFocus={autoFocusText && (!recorder || mode === 'suggestion')}
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => {
           // Not while an upload runs: the result would be lost after paying.
@@ -390,6 +446,11 @@ export function CommentComposer({
           }
         }}
       />
+      {dictation?.state.interim && (
+        <p className="comment-composer-interim" aria-live="polite">
+          {dictation.state.interim}
+        </p>
+      )}
       {unchanged && body.trim() !== '' && (
         <p className="comment-composer-note">
           {voiceOnly
@@ -430,7 +491,18 @@ export function CommentComposer({
             {saving ? 'Saving…' : 'Ask…'}
           </button>
         ) : (
-          <button type="submit" className="is-primary" disabled={!canSave}>
+          <button
+            type="submit"
+            className="is-primary"
+            disabled={
+              !canSave &&
+              !(
+                dictating &&
+                (body.trim() !== '' ||
+                  (dictation?.state.interim ?? '').trim() !== '')
+              )
+            }
+          >
             {saving ? 'Saving…' : 'Save'}
           </button>
         )}
@@ -612,4 +684,81 @@ function RecorderState({
         </div>
       )
   }
+}
+
+/**
+ * Start and stop of the browser's own speech recognition, the language it
+ * listens for, and where the audio goes: the browser decides that, so the
+ * note says so instead of promising "offline".
+ */
+function DictationControls({
+  dictation,
+  disabled,
+}: {
+  dictation: DictationControl
+  disabled: boolean
+}) {
+  const { state } = dictation
+  if (!dictation.available) {
+    return (
+      <p className="comment-composer-note">
+        This browser has no built-in speech recognition; use Record (with a
+        transcription provider) or type.
+      </p>
+    )
+  }
+  const listening = state.status === 'listening' || state.status === 'starting'
+  return (
+    <div className="comment-composer-dictation">
+      <div className="comment-composer-recorder">
+        {listening ? (
+          <button
+            type="button"
+            className="is-live"
+            onClick={dictation.stop}
+            disabled={disabled}
+          >
+            ■ Stop dictation
+          </button>
+        ) : (
+          <button type="button" onClick={dictation.start} disabled={disabled}>
+            🗣 Dictate
+          </button>
+        )}
+        <select
+          aria-label="Dictation language"
+          value={dictation.lang}
+          disabled={listening}
+          onChange={(e) =>
+            dictation.setLang(
+              e.target.value as (typeof DICTATION_LANGUAGES)[number],
+            )
+          }
+        >
+          {DICTATION_LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {l === 'en-US' ? 'English (US)' : 'English (UK)'}
+            </option>
+          ))}
+        </select>
+        <span aria-live="polite" className="comment-composer-live">
+          {state.status === 'starting'
+            ? 'Starting…'
+            : state.status === 'listening'
+              ? '● Listening'
+              : ''}
+        </span>
+      </div>
+      {state.error && (
+        <p role="alert" className="comment-composer-error">
+          {state.error}
+        </p>
+      )}
+      <p className="comment-composer-note">
+        Uses the browser&rsquo;s built-in speech recognition, no API key. The
+        browser may send the audio to its vendor for recognition (Apple for
+        Safari, Google for Chrome): it is not offline.
+      </p>
+    </div>
+  )
 }

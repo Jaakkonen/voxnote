@@ -82,3 +82,23 @@ export function clampToViewBox(rect: PdfRect, viewBox: number[]): PdfRect {
   const y2 = Math.min(Math.max(rect.y + rect.height, by1), by2)
   return rectFromCorners(x1, y1, x2, y2)
 }
+
+/**
+ * The most device pixels one page canvas may hold. iOS Safari caps a canvas
+ * at 16.7 M pixels and all canvases together at a few hundred MB; a zoomed
+ * page at devicePixelRatio 2 passes both and comes out blank or crashes the
+ * tab. Above this the page is drawn at a lower resolution and scaled up
+ * by CSS, as pdf.js's own viewer does (its maxCanvasPixels).
+ */
+export const MAX_CANVAS_PIXELS = 4096 * 4096 * 0.5
+
+/** The backing-store scale for a page of `cssWidth` x `cssHeight`. */
+export function canvasScale(
+  cssWidth: number,
+  cssHeight: number,
+  devicePixelRatio: number,
+): number {
+  const area = cssWidth * cssHeight
+  if (area <= 0) return devicePixelRatio
+  return Math.min(devicePixelRatio, Math.sqrt(MAX_CANVAS_PIXELS / area))
+}

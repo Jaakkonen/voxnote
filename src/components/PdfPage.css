@@ -7,6 +7,10 @@
 
 .pdf-page canvas {
   display: block;
+  /* The backing store may be smaller than the page (MAX_CANVAS_PIXELS) or
+     from the previous width while a redraw runs: CSS scales it. */
+  width: 100%;
+  height: 100%;
 }
 
 /* Highlights sit between the raster and the text layer so text stays
@@ -16,6 +20,12 @@
   inset: 0;
   pointer-events: none;
   mix-blend-mode: multiply;
+}
+
+/* No marks, no blending: a blended layer costs a compositing pass over the
+   whole page on every scroll frame (notable on iPad Safari). */
+.pdf-page .highlightLayer:empty {
+  mix-blend-mode: normal;
 }
 
 .pdf-page .highlight {

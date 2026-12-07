@@ -1,6 +1,8 @@
 import { PDFDocument, degrees } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import {
+  canvasScale,
+  MAX_CANVAS_PIXELS,
   clampToViewBox,
   createPageGeometry,
   type ViewportLike,
@@ -172,5 +174,16 @@ describe('clampToViewBox', () => {
     expect(
       clampToViewBox({ x: 200, y: 200, width: 5, height: 5 }, [0, 0, 100, 100]),
     ).toEqual({ x: 100, y: 100, width: 0, height: 0 })
+  })
+})
+
+describe('canvasScale', () => {
+  it('keeps the device ratio for a page that fits', () => {
+    expect(canvasScale(800, 1100, 2)).toBe(2)
+  })
+  it('caps the backing store of a zoomed page', () => {
+    const r = canvasScale(1800, 2500, 2)
+    expect(r).toBeLessThan(2)
+    expect(1800 * r * 2500 * r).toBeCloseTo(MAX_CANVAS_PIXELS, -2)
   })
 })

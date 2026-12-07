@@ -20,6 +20,8 @@ interface SelectionToolbarProps {
   onHighlight: () => void
   onComment: () => void
   onVoice: () => void
+  /** Browser-native dictation into a comment; null when unavailable. */
+  onDictate?: (() => void) | null
   /** Only text can be replaced: null hides the action for regions. */
   onSuggest: (() => void) | null
   /** Ask a model about the passage; null hides it (regions, unavailable). */
@@ -46,6 +48,7 @@ export function SelectionToolbar({
   onVoice,
   onSuggest,
   onAsk = null,
+  onDictate = null,
 }: SelectionToolbarProps) {
   const heldRange = useRef<Range | null>(null)
 
@@ -89,6 +92,16 @@ export function SelectionToolbar({
         onChange={onColorChange}
         label="Highlight color"
       />
+      {onDictate && (
+        <button
+          type="button"
+          className="is-primary"
+          onClick={onDictate}
+          aria-label="Speak a comment"
+        >
+          🗣 Speak
+        </button>
+      )}
       <button type="button" onClick={onHighlight}>
         Highlight
       </button>

@@ -2,6 +2,12 @@
 
 > **Your voice, in the margins.**
 
+> **This fork** (<https://jaakkonen.github.io/voxnote/>) adds API-key-free
+> dictation (**🗣 Speak**, browser speech recognition in en-US or en-GB),
+> a **Focus** mode and iPad rendering fixes. VoxNote is by
+> [Esteban Carisimo](https://github.com/estcarisimo/voxnote) under the MIT
+> License; see [LICENSE](LICENSE) and [CHANGELOG.md](CHANGELOG.md).
+
 An open-source, AI-native document reviewer for iPad and the browser, for
 PDFs and Markdown files. Select a passage with the Apple Pencil, a finger or
 the mouse, then highlight it, comment on it, record a voice note or suggest a

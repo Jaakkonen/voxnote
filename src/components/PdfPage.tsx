@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -15,7 +16,7 @@ import {
   PenSelection,
   snappingCaretLookup,
 } from '../core/penSelection'
-import { createPageGeometry, type PageGeometry } from './geometry'
+import { canvasScale, createPageGeometry, type PageGeometry } from './geometry'
 import './PdfPage.css'
 
 export type Tool = 'select' | 'region'
@@ -54,6 +55,10 @@ export const RENDER_DELAY_MS = 80
 interface PenGesture {
   pointerId: number
   selection: PenSelection
+  /** The latest pen position not yet applied; moves apply once per frame. */
+  pending: { x: number; y: number } | null
+  scheduled: boolean
+  frame: number | null
 }
 
 interface Draft {
@@ -75,7 +80,9 @@ interface Draft {
  * builds the selection itself (see `PenSelection`). Touch and mouse keep the
  * browser's native selection.
  */
-export function PdfPage({
+export const PdfPage = memo(PdfPageImpl)
+
+function PdfPageImpl({
   document,
   pageNumber,
   width,
@@ -127,12 +134,12 @@ export function PdfPage({
 
   useEffect(() => {
     if (!active) return
-    const canvasElement = canvasRef.current
     const textLayerElement = textLayerRef.current
     let cancelled = false
     let page: PDFPageProxy | null = null
     let renderTask: ReturnType<PDFPageProxy['render']> | null = null
     let textLayer: TextLayer | null = null
+    let offscreen: HTMLCanvasElement | null = null
 
     async function render() {
       page = await document.getPage(pageNumber)
@@ -143,23 +150,41 @@ export function PdfPage({
       const viewport: PageViewport = page.getViewport({ scale })
 
       const root = rootRef.current
-      const canvas = canvasRef.current
+      const shown = canvasRef.current
       const textLayerDiv = textLayerRef.current
-      if (!root || !canvas || !textLayerDiv) return
+      if (!root || !shown || !textLayerDiv) return
 
-      const dpr = window.devicePixelRatio || 1
-      canvas.width = Math.floor(viewport.width * dpr)
-      canvas.height = Math.floor(viewport.height * dpr)
-      canvas.style.width = `${viewport.width}px`
-      canvas.style.height = `${viewport.height}px`
+      // Drawn off screen and swapped in when done: the previous drawing
+      // (a zoom or resize ago) stays visible, scaled by CSS, instead of a
+      // blank page while pdf.js works.
+      const canvas = window.document.createElement('canvas')
+      const ratio = canvasScale(
+        viewport.width,
+        viewport.height,
+        window.devicePixelRatio || 1,
+      )
+      canvas.width = Math.floor(viewport.width * ratio)
+      canvas.height = Math.floor(viewport.height * ratio)
+      offscreen = canvas
 
-      const context = canvas.getContext('2d')
+      const context = canvas.getContext('2d', { alpha: false })
       if (!context) throw new Error('Canvas 2D context unavailable')
-      context.setTransform(dpr, 0, 0, dpr, 0, 0)
+      context.setTransform(ratio, 0, 0, ratio, 0, 0)
 
       renderTask = page.render({ canvas, canvasContext: context, viewport })
       await renderTask.promise
       if (cancelled) return
+      const target = canvasRef.current
+      if (!target) return
+      // Copy the finished pixels into the page's own canvas in one step.
+      target.width = canvas.width
+      target.height = canvas.height
+      const shownContext = target.getContext('2d', { alpha: false })
+      if (!shownContext) throw new Error('Canvas 2D context unavailable')
+      shownContext.drawImage(canvas, 0, 0)
+      canvas.width = 0
+      canvas.height = 0
+      offscreen = null
 
       textLayerDiv.replaceChildren()
       // The text layer's CSS (PdfPage.css) turns PDF units into CSS pixels
@@ -196,18 +221,26 @@ export function PdfPage({
       renderTask?.cancel()
       textLayer?.cancel()
       page?.cleanup()
-      setGeometry(null)
-      // Zero-size backing store: the browser frees the pixels now instead
-      // of keeping them for a page that is off screen or about to redraw.
-      // The cost: during a drag-resize the visible pages stay blank until
-      // the width has held for RENDER_DELAY_MS.
-      if (canvasElement) {
-        canvasElement.width = 0
-        canvasElement.height = 0
+      if (offscreen) {
+        offscreen.width = 0
+        offscreen.height = 0
       }
+      setGeometry(null)
       textLayerElement?.replaceChildren()
     }
   }, [document, pageNumber, width, active])
+
+  // Zero-size backing store when the page leaves the screen: the browser
+  // frees the pixels now. A redraw at a new width keeps the old pixels
+  // (scaled by CSS) until the new ones are ready.
+  useEffect(() => {
+    if (active) return
+    const canvas = canvasRef.current
+    if (canvas) {
+      canvas.width = 0
+      canvas.height = 0
+    }
+  }, [active])
 
   useEffect(() => {
     onGeometry(pageNumber, geometry)
@@ -247,6 +280,7 @@ export function PdfPage({
       const pen = penRef.current
       if (!pen) return
       penRef.current = null
+      if (pen.scheduled && pen.frame !== null) cancelAnimationFrame(pen.frame)
       if (layer?.hasPointerCapture(pen.pointerId)) {
         layer.releasePointerCapture(pen.pointerId)
       }
@@ -279,6 +313,9 @@ export function PdfPage({
         { x: event.clientX, y: event.clientY },
         snappingCaretLookup(layer, lookup),
       ),
+      pending: null,
+      scheduled: false,
+      frame: null,
     }
     onPenSelecting?.(true)
   }
@@ -287,7 +324,23 @@ export function PdfPage({
     const pen = penRef.current
     if (!pen || event.pointerId !== pen.pointerId) return
     event.preventDefault()
-    const range = pen.selection.move({ x: event.clientX, y: event.clientY })
+    // The Pencil reports up to 240 moves a second; hit-testing the text
+    // and repainting the selection once per frame is all the eye sees.
+    pen.pending = { x: event.clientX, y: event.clientY }
+    if (!pen.scheduled) {
+      pen.scheduled = true
+      pen.frame = requestAnimationFrame(() => {
+        pen.scheduled = false
+        applyPenMove(pen)
+      })
+    }
+  }
+
+  function applyPenMove(pen: PenGesture) {
+    const point = pen.pending
+    if (!point) return
+    pen.pending = null
+    const range = pen.selection.move(point)
     if (range) showSelection(range)
   }
 
@@ -295,6 +348,10 @@ export function PdfPage({
     const pen = penRef.current
     if (!pen || event.pointerId !== pen.pointerId) return
     penRef.current = null
+    if (pen.scheduled && pen.frame !== null) cancelAnimationFrame(pen.frame)
+    pen.scheduled = false
+    // The last position counts even if its frame never came.
+    if (!cancelled) applyPenMove(pen)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }

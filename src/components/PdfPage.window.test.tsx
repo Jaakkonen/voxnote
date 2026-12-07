@@ -51,6 +51,7 @@ const getContext = HTMLCanvasElement.prototype.getContext
 beforeEach(() => {
   HTMLCanvasElement.prototype.getContext = (() => ({
     setTransform() {},
+    drawImage() {},
   })) as unknown as typeof getContext
 })
 
