@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type PointerEvent,
@@ -34,6 +35,7 @@ import {
 import { PAGE_ATTRIBUTE, useNearPages } from '../hooks/useNearPages'
 import type { AutoTranscribeState } from '../hooks/useTranscription'
 import { useComposerDraft } from '../hooks/useComposerDraft'
+import { useDictation } from '../hooks/useDictation'
 import type { DraftKeeper } from '../hooks/useDraft'
 import type { CleanUpFn } from './CleanUpDialog'
 import { CommentComposer, type CommentDraft } from './CommentComposer'
@@ -103,7 +105,9 @@ interface PendingAnchor {
  * typed: a comment without recorder; voice: a comment, recording at once;
  * suggest: a replacement for the selected text, with the recorder on hand.
  */
-type Composer = 'typed' | 'voice' | 'suggest' | 'ask' | null
+type Composer = 'typed' | 'dictate' | 'voice' | 'suggest' | 'ask' | null
+
+const NO_ANNOTATIONS: readonly Annotation[] = []
 
 /**
  * Scrolls all pages of a document vertically, fitting them to the width, and
@@ -152,6 +156,7 @@ export function PdfViewer({
     composer === 'voice' || composer === 'suggest' || composer === 'ask',
   )
   const { recorder } = kept
+  const dictation = useDictation()
   const nearPages = useNearPages(containerRef, pdf.numPages, RENDER_MARGIN)
 
   // A tool switch drops whatever was pending: a region anchor must not
@@ -175,9 +180,13 @@ export function PdfViewer({
 
   // Whatever closed the composer, the microphone and replay URL go with it.
   const { discard } = recorder
+  const abortDictation = dictation.abort
   useEffect(() => {
-    if (composer === null) discard()
-  }, [composer, discard])
+    if (composer === null) {
+      discard()
+      abortDictation()
+    }
+  }, [composer, discard, abortDictation])
 
   useImperativeHandle(ref, () => {
     function scrollToPage(page: number) {
@@ -369,7 +378,8 @@ export function PdfViewer({
     if (!shown) return
     setComposer(mode)
     kept.begin({
-      mode,
+      // A dictated comment is kept as a typed one: its text is the draft.
+      mode: mode === 'dictate' ? 'typed' : mode,
       anchor: shown.anchor,
       placement: shown.placement,
       body:
@@ -379,6 +389,9 @@ export function PdfViewer({
     })
     // Start right away: the tap on the mic is the request to record.
     if (mode === 'voice') void recorder.start()
+    // Same for dictation, which Safari allows only inside the tap; the
+    // first time, the composer shows where the audio goes and waits.
+    if (mode === 'dictate' && dictation.acknowledged) dictation.start()
   }
 
   async function saveNote(draft: CommentDraft) {
@@ -400,7 +413,8 @@ export function PdfViewer({
     clear()
   }
 
-  function onRegion(anchor: RegionAnchor) {
+  // Stable, so the memoized pages skip renders that do not concern them.
+  const onRegion = useCallback((anchor: RegionAnchor) => {
     const geometry = geometries.current.get(anchor.page)
     const container = containerRef.current
     if (!geometry || !container) return
@@ -409,7 +423,7 @@ export function PdfViewer({
       anchor,
       placement: placementFor(anchor, geometry, container),
     })
-  }
+  }, [])
 
   // A region anchor has no DOM selection to collapse: a tap anywhere else
   // dismisses it, unless a composer is open.
@@ -421,10 +435,26 @@ export function PdfViewer({
   }
 
   const pageNumbers = Array.from({ length: pdf.numPages }, (_, i) => i + 1)
+  // One stable array per page: a page re-renders only when its own
+  // annotations change, not on every selection or composer update.
+  const byPage = useMemo(() => {
+    const map = new Map<number, Annotation[]>()
+    for (const a of annotations) {
+      const list = map.get(a.anchor.page)
+      if (list) list.push(a)
+      else map.set(a.anchor.page, [a])
+    }
+    return map
+  }, [annotations])
+  const selectedPage =
+    selectedId === null
+      ? null
+      : (annotations.find((a) => a.id === selectedId)?.anchor.page ?? null)
   const pendingAnchor = shown && composer ? shown.anchor : null
   // The page under the toolbar or composer stays rendered even when scrolled
   // far away, so its selection and pending marks survive.
   const heldPage = shown ? shown.anchor.page : null
+  const noRecorder = composer === 'typed' || composer === 'dictate'
 
   return (
     <div className="pdf-viewer-frame">
@@ -441,9 +471,9 @@ export function PdfViewer({
             width={pageWidth}
             active={nearPages.has(n) || n === heldPage}
             tool={tool}
-            annotations={annotations.filter((a) => a.anchor.page === n)}
-            selectedId={selectedId}
-            pendingAnchor={pendingAnchor}
+            annotations={byPage.get(n) ?? NO_ANNOTATIONS}
+            selectedId={n === selectedPage ? selectedId : null}
+            pendingAnchor={pendingAnchor?.page === n ? pendingAnchor : null}
             onGeometry={onGeometry}
             onCreateRegion={onRegion}
             onPenSelecting={onPenSelecting}
@@ -456,6 +486,9 @@ export function PdfViewer({
             onColorChange={onHighlightColorChange}
             onHighlight={highlight}
             onComment={() => openComposer('typed')}
+            onDictate={
+              dictation.available ? () => openComposer('dictate') : null
+            }
             onVoice={() => openComposer('voice')}
             onSuggest={
               shown.anchor.type === 'text'
@@ -475,10 +508,14 @@ export function PdfViewer({
             placement={shown.placement}
             mode={composer === 'suggest' ? 'suggestion' : 'comment'}
             quote={shown.anchor.type === 'text' ? shown.anchor.quote : null}
-            recorder={composer === 'typed' ? null : recorder}
-            transcribe={composer === 'typed' ? null : transcribe}
-            cleanUp={composer === 'typed' ? null : cleanUp}
-            autoTranscribe={composer === 'typed' ? null : autoTranscribe}
+            recorder={noRecorder ? null : recorder}
+            transcribe={noRecorder ? null : transcribe}
+            cleanUp={noRecorder ? null : cleanUp}
+            autoTranscribe={noRecorder ? null : autoTranscribe}
+            // Recording and dictation would compete for the microphone:
+            // dictation only where the composer has no recorder.
+            dictation={noRecorder ? dictation : null}
+            autoFocusText={composer !== 'dictate'}
             onSave={saveNote}
             canAsk={canAsk}
             askOnly={composer === 'ask'}

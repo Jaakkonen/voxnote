@@ -35,3 +35,17 @@
   padding-right: 4px;
   border-right: 1px solid rgba(255, 255, 255, 0.2);
 }
+
+/* Speak is the quickest path from a Pencil selection to a comment. */
+.selection-toolbar > button.is-primary {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* iPad portrait: wrap instead of running off the screen. */
+.selection-toolbar {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: min(640px, calc(100vw - 24px));
+}

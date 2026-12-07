@@ -8,6 +8,47 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Speak a comment without an API key.** A **🗣 Speak** button in the
+  selection toolbar opens a comment and starts the browser's own speech
+  recognition (`SpeechRecognition`, `webkitSpeechRecognition` in Safari) in
+  the language picked in the composer, **English (US)** or **English (UK)**,
+  independent of the keyboard language. Words still being recognized show
+  in italics; each final phrase is appended to the text once; Save while
+  listening keeps what is on screen. Errors (microphone or Siri & Dictation
+  off, no network, language unsupported) are shown in the composer, and a
+  restart Safari refuses after a pause shows as a pause; words heard before
+  an error are kept, and the crash draft includes the words still being
+  recognized. Typed comments offer **Dictate** too (not composers with a
+  recorder: the two would compete for the microphone). The
+  keyboard stays down when dictation opens the composer. The first time,
+  Speak opens the composer with the disclosure below and dictation starts
+  only on **Start dictation**; after that, Speak starts at once. Where the audio
+  goes is the browser's choice: Safari uses Apple's speech service, which
+  may process it on Apple's servers, so the composer says so and never
+  claims offline recognition. On-device recognition (`processLocally`,
+  `SpeechRecognition.available()` / `install()`) is feature-detected; as of
+  2026-12-07 Safari does not expose it. The existing transcription providers
+  stay as optional alternatives.
+- **Focus mode.** **⤢ Focus** in the app bar hides the bar and the
+  annotations sidebar and requests fullscreen where the browser allows it
+  (prefixed `webkitRequestFullscreen` included, for older iPadOS); where it
+  does not (iPhone Safari) or the browser leaves fullscreen (the iPadOS
+  keyboard), the immersive layout stays until **⤡** is tapped. Adding the
+  app to the Home Screen remains optional.
+
+### Changed
+
+- **Faster PDF pages on iPad.** Pages re-render only when their own
+  annotations, selection or pending anchor change (memoized, with per-page
+  annotation lists), instead of every page on every selection change. A
+  page canvas holds at most 6 M device pixels (`MAX_CANVAS_PIXELS`):
+  above that, zoomed pages are drawn at a lower resolution and scaled by
+  CSS, as pdf.js's viewer does, instead of passing iOS Safari's canvas
+  limits. A redraw (zoom, resize) paints off screen and swaps in when done,
+  so pages no longer go blank while zooming. Pencil moves update the text
+  selection once per animation frame instead of on every pen event. A page
+  without marks no longer has a `mix-blend-mode` layer to composite.
+
 - **Claude models follow Anthropic's releases.** The Polish model menu for
   Anthropic now offers the newest model of each Claude family your key can
   use, as Anthropic lists them: under **AI keys**, **Update model list**

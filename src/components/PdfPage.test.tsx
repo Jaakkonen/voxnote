@@ -86,6 +86,12 @@ beforeEach(() => {
   Object.assign(document, { caretRangeFromPoint })
   Object.assign(Element.prototype, captureStubs)
   Object.assign(Range.prototype, rangeStubs)
+  // Pen moves apply once per animation frame; a test checks the selection
+  // after each move, so frames run at once here.
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    cb(0)
+    return 0
+  })
 })
 
 afterEach(() => {
@@ -99,6 +105,26 @@ afterEach(() => {
     Reflect.deleteProperty(Range.prototype, name)
   }
   window.getSelection()?.removeAllRanges()
+  vi.unstubAllGlobals()
+})
+
+it('applies pen moves once per frame, and the last one at lift', () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.push(cb)
+    return frames.length
+  })
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  const { layer } = renderPage()
+  fireEvent.pointerDown(layer, { ...pen, clientX: 10, clientY: 0 })
+  fireEvent.pointerMove(layer, { ...pen, clientX: 30, clientY: 0 })
+  fireEvent.pointerMove(layer, { ...pen, clientX: 40, clientY: 0 })
+  expect(frames).toHaveLength(1)
+  frames[0](0)
+  expect(selected()).toBe('lph')
+  fireEvent.pointerMove(layer, { ...pen, clientX: 20, clientY: 10 })
+  fireEvent.pointerUp(layer, { ...pen, clientX: 20, clientY: 10 })
+  expect(selected()).toBe('lphabe')
 })
 
 describe('PdfPage pen selection', () => {

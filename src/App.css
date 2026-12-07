@@ -117,3 +117,30 @@
     display: none;
   }
 }
+
+/* Focus mode: only the document (and its selection toolbar and composer). */
+.app--focus .app-bar,
+.app--focus .annotation-list {
+  display: none;
+}
+
+.app-focus-exit {
+  position: fixed;
+  z-index: 20;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  color: var(--text-h);
+  font-size: 1.2rem;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.app-focus-exit:hover,
+.app-focus-exit:focus-visible {
+  opacity: 1;
+}

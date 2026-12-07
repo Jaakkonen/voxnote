@@ -124,3 +124,29 @@
   background: rgba(60, 140, 255, 0.12);
   font-size: 0.85rem;
 }
+
+.comment-composer-dictation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.comment-composer-dictation select {
+  font: inherit;
+  min-height: 40px;
+  border-radius: 8px;
+}
+
+.comment-composer button.is-live {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+}
+
+/* Words still being recognized: shown, not yet part of the text. */
+.comment-composer-interim {
+  margin: 0;
+  color: var(--text);
+  font-style: italic;
+  opacity: 0.75;
+}

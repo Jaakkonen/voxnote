@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  canFullscreen,
+  enterFullscreen,
+  exitFullscreen,
+  isFullscreen,
+} from './core/fullscreen'
+import {
   AnnotationList,
   type TranscriptArrival,
 } from './components/AnnotationList'
@@ -172,6 +178,24 @@ function App() {
   const [tool, setTool] = useState<Tool>('select')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [listOpen, setListOpen] = useState(false)
+  // Distraction-free reading: the app bar and sidebar hide, and the page
+  // asks for fullscreen where the browser allows it (iPadOS Safari does;
+  // iPhone Safari does not, and the immersive layout works without it).
+  const [focus, setFocus] = useState(false)
+  function enterFocus() {
+    setFocus(true)
+    if (canFullscreen() && !isFullscreen()) {
+      enterFullscreen().catch((err: unknown) => {
+        // The immersive layout already applies; fullscreen is a bonus the
+        // browser may refuse (no gesture, a setting, an iframe).
+        console.warn('Fullscreen was refused:', messageOf(err))
+      })
+    }
+  }
+  function exitFocus() {
+    setFocus(false)
+    exitFullscreen().catch((err: unknown) => setError(messageOf(err)))
+  }
   const [settingsOpen, setSettingsOpen] = useState(false)
   // An Internet-Draft's XML waiting for consent to be compiled into a PDF.
   const [draftXml, setDraftXml] = useState<File | null>(null)
@@ -664,6 +688,7 @@ function App() {
     setArrivals({})
     setDoc(null)
     setSelectedId(null)
+    if (focus) exitFocus()
     setTool('select')
   }
 
@@ -858,7 +883,18 @@ function App() {
   }
 
   return (
-    <main className="app">
+    <main className={focus ? 'app app--focus' : 'app'}>
+      {focus && (
+        <button
+          type="button"
+          className="app-focus-exit"
+          onClick={exitFocus}
+          aria-label="Exit focus mode"
+          title="Exit focus mode"
+        >
+          ⤡
+        </button>
+      )}
       <header className="app-bar">
         <button type="button" onClick={closeDocument}>
           ← Close
@@ -896,6 +932,14 @@ function App() {
           onClick={() => setListOpen((v) => !v)}
         >
           Annotations ({store.annotations.length})
+        </button>
+        <button
+          type="button"
+          onClick={enterFocus}
+          aria-label="Focus mode"
+          title="Focus mode: hide the toolbar and go fullscreen where supported"
+        >
+          ⤢ Focus
         </button>
         <ExportMenu
           disabled={!store.ready}
