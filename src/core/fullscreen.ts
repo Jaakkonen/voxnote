@@ -51,26 +51,3 @@ export async function exitFullscreen(doc: Document = document): Promise<void> {
   if (typeof d.exitFullscreen === 'function') await d.exitFullscreen()
   else d.webkitExitFullscreen?.()
 }
-
-/** Subscribes to fullscreen changes, prefixed or not. */
-export function onFullscreenChange(
-  listener: () => void,
-  doc: Document = document,
-): () => void {
-  doc.addEventListener('fullscreenchange', listener)
-  doc.addEventListener('webkitfullscreenchange', listener)
-  return () => {
-    doc.removeEventListener('fullscreenchange', listener)
-    doc.removeEventListener('webkitfullscreenchange', listener)
-  }
-}
-
-/** Whether the page runs as an installed web app (Add to Home Screen). */
-export function isStandalone(win: Window = window): boolean {
-  const nav = win.navigator as Navigator & { standalone?: boolean }
-  return (
-    nav.standalone === true ||
-    (typeof win.matchMedia === 'function' &&
-      win.matchMedia('(display-mode: standalone)').matches)
-  )
-}

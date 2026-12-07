@@ -102,26 +102,6 @@ export function detectSpeechSupport(win: object): SpeechSupport {
   }
 }
 
-/**
- * Asks the browser whether `lang` can be recognized, and whether on device.
- * Returns null when the browser has no `available()` (Safari as of
- * 2026-12: the check is Chrome-only), which means "unknown", not "no".
- */
-export async function checkAvailability(
-  support: SpeechSupport,
-  lang: DictationLanguage,
-  processLocally: boolean,
-): Promise<string | null> {
-  const ctor = support.constructor as unknown as {
-    available?: (options: {
-      langs: string[]
-      processLocally: boolean
-    }) => Promise<string>
-  } | null
-  if (!ctor?.available) return null
-  return ctor.available({ langs: [lang], processLocally })
-}
-
 /** Human-readable message for a recognition error code. */
 export function describeSpeechError(code: string, message?: string): string {
   switch (code) {
@@ -156,8 +136,6 @@ export interface DictationSnapshot {
 
 export interface DictationOptions {
   lang: DictationLanguage
-  /** Request on-device recognition; ignored when unsupported. */
-  processLocally?: boolean
   onChange: (snapshot: DictationSnapshot) => void
   /** Called with each newly committed piece of text. */
   onFinal: (text: string) => void
@@ -247,13 +225,17 @@ export class Dictation {
     r.continuous = true
     r.interimResults = true
     r.maxAlternatives = 1
-    if (this.options.processLocally && this.support.processLocally) {
-      r.processLocally = true
-    }
     this.finalized = new Set()
-    r.onstart = () => this.update({ status: 'listening', error: null })
-    r.onresult = (event) => this.onResult(event)
+    // Events from a recognizer already replaced (a restart) are ignored.
+    r.onstart = () => {
+      if (this.recognition === r)
+        this.update({ status: 'listening', error: null })
+    }
+    r.onresult = (event) => {
+      if (this.recognition === r) this.onResult(event)
+    }
     r.onerror = (event) => {
+      if (this.recognition !== r) return
       // A pause with nothing said is not worth an error while the user
       // still wants to dictate: the session restarts on end.
       if (event.error === 'no-speech' && this.wanted) return
@@ -267,6 +249,7 @@ export class Dictation {
       ) {
         this.wanted = false
         this.recognition = null
+        this.commitLeftover()
         this.update({
           status: 'idle',
           interim: '',
@@ -275,13 +258,14 @@ export class Dictation {
         return
       }
       this.wanted = false
+      // Words heard before the failure are kept, not dropped.
+      this.commitLeftover()
       this.fail(describeSpeechError(event.error, event.message))
     }
     r.onend = () => {
       if (this.recognition !== r) return
       // Interim text the recognizer never finalized is kept, not lost.
-      const leftover = this.snapshot.interim.trim()
-      if (leftover) this.commit(leftover)
+      this.commitLeftover()
       if (this.wanted && this.silentRestarts < MAX_SILENT_RESTARTS) {
         this.silentRestarts += 1
         this.restarted = true
@@ -327,6 +311,11 @@ export class Dictation {
       }
     }
     this.update({ interim: interim.trim() })
+  }
+
+  private commitLeftover() {
+    const leftover = this.snapshot.interim.trim()
+    if (leftover) this.commit(leftover)
   }
 
   private commit(text: string) {

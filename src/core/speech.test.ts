@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   appendDictated,
-  checkAvailability,
   detectSpeechSupport,
   Dictation,
   type DictationSnapshot,
@@ -88,13 +87,6 @@ describe('detectSpeechSupport', () => {
   })
 })
 
-describe('checkAvailability', () => {
-  it('is unknown (null) without available()', async () => {
-    const { support } = setup()
-    expect(await checkAvailability(support, 'en-US', true)).toBeNull()
-  })
-})
-
 describe('Dictation', () => {
   it('starts in the chosen language with interim results', () => {
     const { dictation } = setup()
@@ -158,6 +150,25 @@ describe('Dictation', () => {
     FakeRecognition.instances[1].onerror?.({ error: 'not-allowed' })
     expect(dictation.state.status).toBe('idle')
     expect(dictation.state.error).toMatch(/paused/)
+  })
+
+  it('keeps words heard before a network error', () => {
+    const { dictation, finals } = setup()
+    dictation.start()
+    const r = FakeRecognition.instances[0]
+    r.emit(0, [['the sample size', false]])
+    r.onerror?.({ error: 'network' })
+    expect(finals).toEqual(['the sample size'])
+    expect(dictation.state.status).toBe('error')
+  })
+
+  it('ignores events from a recognizer that was restarted', () => {
+    const { dictation, finals } = setup()
+    dictation.start()
+    const old = FakeRecognition.instances[0]
+    old.onend?.()
+    old.emit(0, [['late words', true]])
+    expect(finals).toEqual([])
   })
 
   it('ignores a silent pause while still listening', () => {

@@ -159,6 +159,16 @@ export function CommentComposer({
     dictation !== null &&
     (dictation.state.status === 'listening' ||
       dictation.state.status === 'starting')
+  // The text as the user sees it, words still being recognized included:
+  // what Save keeps and what the crash draft holds.
+  const interim = dictating ? (dictation?.state.interim ?? '') : ''
+  const onScreen =
+    interim.trim() === ''
+      ? body
+      : appendDictated(
+          original !== null && body.trim() === original.trim() ? '' : body,
+          interim,
+        )
 
   const recording =
     recorder?.state.status === 'recorded' ? recorder.state.recording : null
@@ -188,11 +198,11 @@ export function CommentComposer({
 
   useEffect(() => {
     if (pendingRestore || !onDraftChange) return
-    const snapshot: ComposerSnapshot = { body }
+    const snapshot: ComposerSnapshot = { body: onScreen }
     if (transcript) snapshot.transcript = transcript
     if (accepted) snapshot.cleanUp = accepted
     onDraftChange(snapshot)
-  }, [pendingRestore, onDraftChange, body, transcript, accepted])
+  }, [pendingRestore, onDraftChange, onScreen, transcript, accepted])
 
   async function runCleanUp(current: Recording, raw: Transcript) {
     if (!cleanUp) return
@@ -297,6 +307,16 @@ export function CommentComposer({
     (voiceOnly || (!unchanged && (body.trim() !== '' || recording !== null)))
 
   // The comment is the question, so it needs text, and Ask needs a passage.
+  // While dictating, Save stops the recognizer and keeps the on-screen text.
+  const canSaveDictated =
+    dictating &&
+    !saving &&
+    !busy &&
+    !transcribing &&
+    !cleaningUp &&
+    onScreen.trim() !== '' &&
+    (original === null || onScreen.trim() !== original.trim())
+
   const canSaveAndAsk =
     (canAsk || askOnly) &&
     mode === 'comment' &&
@@ -308,22 +328,13 @@ export function CommentComposer({
     event.preventDefault()
     // Save while dictating: what is on screen, the words still being
     // recognized included, is what gets saved.
-    let text = body
+    const text = onScreen
+    const savable = canSave || canSaveDictated
     if (dictating && dictation) {
-      text = appendDictated(body, dictation.state.interim)
       dictation.setOnFinal(null)
       dictation.abort()
       setBody(text)
     }
-    const savable =
-      canSave ||
-      (dictating &&
-        !saving &&
-        !busy &&
-        !transcribing &&
-        !cleaningUp &&
-        text.trim() !== '' &&
-        (original === null || text.trim() !== original.trim()))
     const askable =
       (canAsk || askOnly) &&
       mode === 'comment' &&
@@ -494,14 +505,7 @@ export function CommentComposer({
           <button
             type="submit"
             className="is-primary"
-            disabled={
-              !canSave &&
-              !(
-                dictating &&
-                (body.trim() !== '' ||
-                  (dictation?.state.interim ?? '').trim() !== '')
-              )
-            }
+            disabled={!canSave && !canSaveDictated}
           >
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -721,8 +725,17 @@ function DictationControls({
             ■ Stop dictation
           </button>
         ) : (
-          <button type="button" onClick={dictation.start} disabled={disabled}>
-            🗣 Dictate
+          <button
+            type="button"
+            className={dictation.acknowledged ? undefined : 'is-live'}
+            onClick={
+              dictation.acknowledged
+                ? dictation.start
+                : dictation.acknowledgeAndStart
+            }
+            disabled={disabled}
+          >
+            {dictation.acknowledged ? '🗣 Dictate' : '🗣 Start dictation'}
           </button>
         )}
         <select

@@ -90,7 +90,7 @@ export function clampToViewBox(rect: PdfRect, viewBox: number[]): PdfRect {
  * tab. Above this the page is drawn at a lower resolution and scaled up
  * by CSS, as pdf.js's own viewer does (its maxCanvasPixels).
  */
-export const MAX_CANVAS_PIXELS = 4096 * 4096 * 0.5
+export const MAX_CANVAS_PIXELS = 6_000_000
 
 /** The backing-store scale for a page of `cssWidth` x `cssHeight`. */
 export function canvasScale(

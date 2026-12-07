@@ -16,9 +16,13 @@ All notable changes to this project are documented here. The format follows
   in italics; each final phrase is appended to the text once; Save while
   listening keeps what is on screen. Errors (microphone or Siri & Dictation
   off, no network, language unsupported) are shown in the composer, and a
-  restart Safari refuses after a pause shows as a pause. The composer also
-  offers **Dictate** in typed comments, suggestions and questions. The
-  keyboard stays down when dictation opens the composer. Where the audio
+  restart Safari refuses after a pause shows as a pause; words heard before
+  an error are kept, and the crash draft includes the words still being
+  recognized. Typed comments offer **Dictate** too (not composers with a
+  recorder: the two would compete for the microphone). The
+  keyboard stays down when dictation opens the composer. The first time,
+  Speak opens the composer with the disclosure below and dictation starts
+  only on **Start dictation**; after that, Speak starts at once. Where the audio
   goes is the browser's choice: Safari uses Apple's speech service, which
   may process it on Apple's servers, so the composer says so and never
   claims offline recognition. On-device recognition (`processLocally`,
@@ -37,7 +41,7 @@ All notable changes to this project are documented here. The format follows
 - **Faster PDF pages on iPad.** Pages re-render only when their own
   annotations, selection or pending anchor change (memoized, with per-page
   annotation lists), instead of every page on every selection change. A
-  page canvas holds at most 8.4 M device pixels (`MAX_CANVAS_PIXELS`):
+  page canvas holds at most 6 M device pixels (`MAX_CANVAS_PIXELS`):
   above that, zoomed pages are drawn at a lower resolution and scaled by
   CSS, as pdf.js's viewer does, instead of passing iOS Safari's canvas
   limits. A redraw (zoom, resize) paints off screen and swaps in when done,

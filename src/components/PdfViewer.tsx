@@ -389,8 +389,9 @@ export function PdfViewer({
     })
     // Start right away: the tap on the mic is the request to record.
     if (mode === 'voice') void recorder.start()
-    // Same for dictation, which Safari allows only inside the tap.
-    if (mode === 'dictate') dictation.start()
+    // Same for dictation, which Safari allows only inside the tap; the
+    // first time, the composer shows where the audio goes and waits.
+    if (mode === 'dictate' && dictation.acknowledged) dictation.start()
   }
 
   async function saveNote(draft: CommentDraft) {
@@ -412,7 +413,8 @@ export function PdfViewer({
     clear()
   }
 
-  function onRegion(anchor: RegionAnchor) {
+  // Stable, so the memoized pages skip renders that do not concern them.
+  const onRegion = useCallback((anchor: RegionAnchor) => {
     const geometry = geometries.current.get(anchor.page)
     const container = containerRef.current
     if (!geometry || !container) return
@@ -421,7 +423,7 @@ export function PdfViewer({
       anchor,
       placement: placementFor(anchor, geometry, container),
     })
-  }
+  }, [])
 
   // A region anchor has no DOM selection to collapse: a tap anywhere else
   // dismisses it, unless a composer is open.
@@ -510,8 +512,9 @@ export function PdfViewer({
             transcribe={noRecorder ? null : transcribe}
             cleanUp={noRecorder ? null : cleanUp}
             autoTranscribe={noRecorder ? null : autoTranscribe}
-            // Recording and dictation would compete for the microphone.
-            dictation={composer === 'voice' ? null : dictation}
+            // Recording and dictation would compete for the microphone:
+            // dictation only where the composer has no recorder.
+            dictation={noRecorder ? dictation : null}
             autoFocusText={composer !== 'dictate'}
             onSave={saveNote}
             canAsk={canAsk}

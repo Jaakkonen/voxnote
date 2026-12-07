@@ -10,6 +10,8 @@ import {
 } from '../core/speech'
 
 export const DICTATION_LANGUAGE_KEY = 'voxnote.dictation.lang'
+/** Set once the user has seen where dictated audio goes and started anyway. */
+export const DICTATION_ACKNOWLEDGED_KEY = 'voxnote.dictation.acknowledged'
 
 export interface DictationControl {
   support: SpeechSupport
@@ -18,6 +20,14 @@ export interface DictationControl {
   state: DictationSnapshot
   lang: DictationLanguage
   setLang: (lang: DictationLanguage) => void
+  /**
+   * Whether the user started dictation once after reading where the audio
+   * goes. Until then nothing starts on its own: Speak opens the composer
+   * with the disclosure and the user taps to start.
+   */
+  acknowledged: boolean
+  /** Records the acknowledgment and starts; call from a tap. */
+  acknowledgeAndStart: () => void
   /** Call from a tap handler: Safari needs the user gesture. */
   start: () => void
   stop: () => void
@@ -48,6 +58,7 @@ export function useDictation(): DictationControl {
   )
   const [state, setState] = useState<DictationSnapshot>(IDLE)
   const [lang, setLangState] = useState<DictationLanguage>(loadLang)
+  const [acknowledged, setAcknowledged] = useState(loadAcknowledged)
   const current = useRef<Dictation | null>(null)
   const onFinal = useRef<((text: string) => void) | null>(null)
 
@@ -63,6 +74,16 @@ export function useDictation(): DictationControl {
     current.current = dictation
     dictation.start()
   }, [support, lang])
+
+  const acknowledgeAndStart = useCallback(() => {
+    setAcknowledged(true)
+    try {
+      localStorage.setItem(DICTATION_ACKNOWLEDGED_KEY, '1')
+    } catch {
+      // Not remembered: the disclosure shows again next session.
+    }
+    start()
+  }, [start])
 
   const stop = useCallback(() => current.current?.stop(), [])
   const abort = useCallback(() => {
@@ -96,10 +117,20 @@ export function useDictation(): DictationControl {
     state,
     lang,
     setLang,
+    acknowledged,
+    acknowledgeAndStart,
     start,
     stop,
     abort,
     setOnFinal,
+  }
+}
+
+function loadAcknowledged(): boolean {
+  try {
+    return localStorage.getItem(DICTATION_ACKNOWLEDGED_KEY) === '1'
+  } catch {
+    return false
   }
 }
 
